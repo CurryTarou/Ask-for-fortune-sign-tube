@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>線上靈籤模擬器（互動隱藏版）</title>
+    <style>
+        /* --- 全局設定 --- */
+        body {
+            margin: 0; padding: 0;
+            background-color: #8B0000;
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; color: #fff;
+            touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+        }
+
+        h1 { color: #FFD700; text-shadow: 2px 2px 4px #000; margin-bottom: 20px; letter-spacing: 5px; font-size: 1.8rem; pointer-events: none; }
+
+        /* --- 設定按鈕 --- */
+        .settings-btn {
+            position: absolute; top: 30px; right: 20px;
+            background: rgba(0,0,0,0.5); border: 2px solid #FFD700; color: #FFD700;
+            border-radius: 50%; width: 44px; height: 44px; font-size: 24px;
+            cursor: pointer; z-index: 100; display: flex; justify-content: center; align-items: center;
+        }
+
+        /* --- 籤筒區域 --- */
+        .scene { position: relative; width: 200px; height: 300px; display: flex; justify-content: center; align-items: flex-end; cursor: pointer; -webkit-user-select: none; user-select: none; }
+        .cup { width: 130px; height: 190px; background: linear-gradient(90deg, #654321 0%, #8B4513 50%, #654321 100%); border-radius: 10px 10px 40px 40px; border: 4px solid #FFD700; position: relative; z-index: 10; box-shadow: 0 10px 20px rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; pointer-events: none; }
+        .cup::after { content: "籤"; font-size: 60px; color: #FFD700; border: 3px solid #FFD700; border-radius: 50%; padding: 10px; opacity: 0.8; }
+        .decoration-sticks { position: absolute; bottom: 160px; width: 100px; z-index: 5; display: flex; justify-content: center; pointer-events: none; }
+        .dec-stick { width: 8px; height: 80px; background-color: #DEB887; margin: 0 2px; border-radius: 4px 4px 0 0; transform-origin: bottom center; }
+        .result-stick { position: absolute; bottom: 60px; width: 42px; height: 260px; background-color: #DEB887; border: 2px solid #8B4513; border-radius: 5px; z-index: 2; display: flex; justify-content: center; align-items: center; box-shadow: 2px 2px 10px rgba(0,0,0,0.4); writing-mode: vertical-rl; text-orientation: upright; font-size: 24px; font-weight: bold; color: #000; letter-spacing: 5px; opacity: 0; transition: all 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); pointer-events: none; }
+
+        /* --- 操作區域 --- */
+        .controls { margin-top: 50px; text-align: center; height: 60px; width: 100%; }
+        .btn { background-color: #FFD700; color: #8B0000; border: none; padding: 15px 40px; font-size: 20px; font-weight: bold; border-radius: 35px; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.4); display: none; }
+        .hint-text { color: #FFD700; font-size: 1.2rem; animation: blink 2s infinite; pointer-events: none; }
+
+        /* --- Modal 籤紙樣式 --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(8px); }
+        .modal-paper { background-color: #FFF8DC; color: #333; width: 85%; max-width: 350px; padding: 30px; border-radius: 12px; text-align: center; border: 3px solid #8B4513; max-height: 85vh; overflow-y: auto; }
+        
+        .poem-box { font-size: 22px; font-weight: bold; margin: 25px 0; line-height: 1.8; white-space: pre-wrap; color: #222; border-left: 2px solid #8B0000; border-right: 2px solid #8B0000; padding: 0 10px; }
+        
+        /* 解籤摺疊區域 */
+        .explain-toggle { background: #e0d5b0; color: #8B4513; padding: 10px; border-radius: 5px; margin-top: 20px; cursor: pointer; font-weight: bold; border: 1px solid #c4b58d; transition: 0.3s; }
+        .explain-toggle:active { background: #d4c79d; }
+        .explain-box { display: none; font-size: 16px; color: #444; background: #fff; padding: 15px; border-radius: 5px; border: 1px dashed #999; text-align: left; margin-top: 10px; line-height: 1.5; }
+
+        /* --- 編輯器樣式 --- */
+        .editor-container { background-color: #f0f0f0; color: #333; width: 95%; max-width: 500px; height: 90vh; border-radius: 15px; display: flex; flex-direction: column; overflow: hidden; }
+        .editor-header { background-color: #8B0000; color: #FFD700; padding: 20px; text-align: center; font-weight: bold; }
+        .editor-body { flex: 1; padding: 15px; overflow-y: scroll; -webkit-overflow-scrolling: touch; }
+        .fortune-item { background: white; margin-bottom: 15px; padding: 15px; border-radius: 10px; position: relative; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .input-group label { display: block; font-size: 12px; color: #666; margin-top: 10px; }
+        .input-group input, .input-group textarea { width: 100%; font-size: 16px; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .editor-footer { padding: 15px; background: #ddd; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .action-btn { border: none; padding: 12px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; }
+
+        /* --- 動畫 --- */
+        @keyframes shake { 0% { transform: translate(0,0) rotate(0deg); } 20% { transform: translate(8px,0) rotate(5deg); } 40% { transform: translate(-8px,0) rotate(-5deg); } 60% { transform: translate(8px,0) rotate(5deg); } 80% { transform: translate(-8px,0) rotate(-5deg); } 100% { transform: translate(0,0) rotate(0deg); } }
+        .shaking { animation: shake 0.3s infinite; }
+        .stick-revealed { opacity: 1 !important; transform: translateY(-160px) scale(1.1); }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    </style>
+</head>
+<body>
+
+    <div class="settings-btn" id="setBtn">⚙</div>
+
+    <h1>誠心求籤</h1>
+
+    <div class="scene" id="mainScene">
+        <div class="decoration-sticks">
+            <div class="dec-stick" style="transform: rotate(-10deg);"></div>
+            <div class="dec-stick" style="transform: rotate(-5deg); height: 90px;"></div>
+            <div class="dec-stick" style="transform: rotate(0deg); height: 85px;"></div>
+            <div class="dec-stick" style="transform: rotate(5deg); height: 95px;"></div>
+            <div class="dec-stick" style="transform: rotate(10deg);"></div>
+        </div>
+        <div class="cup"></div>
+        <div class="result-stick" id="resultStick">
+            <span id="stickText"></span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <p class="hint-text" id="hint">請輕點籤筒開始求籤</p>
+        <button class="btn" id="viewBtn">查看籤紙</button>
+    </div>
+
+    <div class="modal-overlay" id="paperModal">
+        <div class="modal-paper">
+            <h2 id="modalTitle" style="color:#8B0000;"></h2>
+            <div class="poem-box" id="modalPoem"></div>
+            
+            <div class="explain-toggle" id="toggleExplainBtn">▼ 點擊查看解籤內容</div>
+            <div class="explain-box" id="explainBox">
+                <strong>【解曰】</strong><br>
+                <span id="modalExplain"></span>
+            </div>
+
+            <button class="action-btn" style="background:#8B0000; color:white; margin-top:25px; width:100%;" id="closePaperBtn">收好籤紙</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="editorModal">
+        <div class="editor-container">
+            <div class="editor-header">編輯籤筒資料</div>
+            <div class="editor-body" id="editorList"></div>
+            <div class="editor-footer">
+                <button class="action-btn" style="background:#28a745; color:white;" id="addBtn">＋ 新增籤</button>
+                <button class="action-btn" style="background:#6c757d; color:white;" id="resetBtn">恢復預設</button>
+                <button class="action-btn" style="background:#17a2b8; color:white;" id="exportBtn">📤 導出代碼</button>
+                <button class="action-btn" style="background:#e83e8c; color:white;" id="importBtn">📥 匯入代碼</button>
+                <button class="action-btn" style="background:#007bff; color:white; grid-column: span 2;" id="saveBtn">💾 儲存並返回</button>
+                <button class="action-btn" style="background:#333; color:white; grid-column: span 2;" id="closeEditorBtn">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'fortune_ios_data_v3'; // 更新版本號以利測試
+        const defaultData = [
+            { type: '大吉', poem: '風雲致雨落洋洋\n天災時氣必有傷\n命內此事難和合\n更變用事可高強', explain: '否極泰來，運勢將會大好。目前雖然有變動，但只要心存正念，結果會非常圓滿。' },
+            { type: '上吉', poem: '禾稻看看結成完\n此事必定兩相全\n回到家中寬心坐\n妻兒鼓舞樂團圓', explain: '事情發展順利，功德圓滿。無需過度操勞，安心等待成果即可。' }
+        ];
+
+        let fortuneData = [];
+        let isShaking = false;
+        let hasResult = false;
+        let currentFortune = null;
+
+        const mainScene = document.getElementById('mainScene');
+        const stick = document.getElementById('resultStick');
+        const viewBtn = document.getElementById('viewBtn');
+        const editorList = document.getElementById('editorList');
+        const explainBox = document.getElementById('explainBox');
+        const toggleBtn = document.getElementById('toggleExplainBtn');
+
+        function init() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            fortuneData = saved ? JSON.parse(saved) : [...defaultData];
+            
+            bindEvent(mainScene, startShake);
+            bindEvent(document.getElementById('setBtn'), openEditor);
+            bindEvent(document.getElementById('viewBtn'), openPaper);
+            bindEvent(document.getElementById('closePaperBtn'), closePaper);
+            bindEvent(document.getElementById('closeEditorBtn'), () => document.getElementById('editorModal').style.display = 'none');
+            bindEvent(document.getElementById('saveBtn'), saveData);
+            bindEvent(document.getElementById('addBtn'), addNewItem);
+            bindEvent(document.getElementById('resetBtn'), resetToDefault);
+            bindEvent(document.getElementById('exportBtn'), exportData);
+            bindEvent(document.getElementById('importBtn'), importData);
+            
+            // 解籤摺疊點擊事件
+            bindEvent(toggleBtn, toggleExplain);
+        }
+
+        function bindEvent(el, callback) {
+            let fired = false;
+            el.addEventListener('touchend', (e) => { fired = true; e.preventDefault(); callback(); }, {passive: false});
+            el.addEventListener('click', () => { if (!fired) callback(); fired = false; });
+        }
+
+        function startShake() {
+            if (isShaking || hasResult) return;
+            if (fortuneData.length === 0) return alert("籤筒是空的！");
+            isShaking = true;
+            document.getElementById('hint').style.display = 'none';
+            mainScene.classList.add('shaking');
+            setTimeout(() => {
+                mainScene.classList.remove('shaking');
+                isShaking = false;
+                showResult();
+            }, 1500);
+        }
+
+        function showResult() {
+            currentFortune = fortuneData[Math.floor(Math.random() * fortuneData.length)];
+            document.getElementById('stickText').innerText = currentFortune.type;
+            stick.classList.add('stick-revealed');
+            setTimeout(() => { viewBtn.style.display = 'inline-block'; hasResult = true; }, 500);
+        }
+
+        function openPaper() {
+            document.getElementById('modalTitle').innerText = "【" + currentFortune.type + "】";
+            document.getElementById('modalPoem').innerText = currentFortune.poem;
+            document.getElementById('modalExplain').innerText = currentFortune.explain;
+            
+            // 初始化隱藏狀態
+            explainBox.style.display = 'none';
+            toggleBtn.innerText = '▼ 點擊查看解籤內容';
+            
+            document.getElementById('paperModal').style.display = 'flex';
+        }
+
+        function toggleExplain() {
+            if (explainBox.style.display === 'none') {
+                explainBox.style.display = 'block';
+                toggleBtn.innerText = '▲ 隱藏解籤內容';
+            } else {
+                explainBox.style.display = 'none';
+                toggleBtn.innerText = '▼ 點擊查看解籤內容';
+            }
+        }
+
+        function closePaper() {
+            document.getElementById('paperModal').style.display = 'none';
+            stick.classList.remove('stick-revealed');
+            viewBtn.style.display = 'none';
+            document.getElementById('hint').style.display = 'block';
+            hasResult = false;
+        }
+
+        // --- 編輯器邏輯 ---
+        function openEditor() { renderEditor(); document.getElementById('editorModal').style.display = 'flex'; }
+        function renderEditor() {
+            editorList.innerHTML = '';
+            fortuneData.forEach((item, i) => {
+                const div = document.createElement('div');
+                div.className = 'fortune-item';
+                div.innerHTML = `<button style="float:right; color:red; border:none; background:none; font-weight:bold; font-size:18px;" onclick="deleteItem(${i})">✕</button>
+                    <div class="input-group">
+                        <label>籤種 (竹籤文字)</label><input type="text" class="edit-type" value="${item.type}">
+                        <label>籤詩 (彈窗文字)</label><textarea class="edit-poem" rows="3">${item.poem}</textarea>
+                        <label>解籤 (預設隱藏)</label><textarea class="edit-explain" rows="3">${item.explain}</textarea>
+                    </div>`;
+                editorList.appendChild(div);
+            });
+        }
+        window.deleteItem = (i) => { if(confirm('刪除這支籤？')) { syncData(); fortuneData.splice(i, 1); renderEditor(); } };
+        function addNewItem() { syncData(); fortuneData.push({ type: '新籤', poem: '', explain: '' }); renderEditor(); }
+        function syncData() {
+            const types = document.querySelectorAll('.edit-type');
+            const poems = document.querySelectorAll('.edit-poem');
+            const explains = document.querySelectorAll('.edit-explain');
+            fortuneData = Array.from(types).map((t, i) => ({ type: t.value, poem: poems[i].value, explain: explains[i].value }));
+        }
+        function saveData() { syncData(); localStorage.setItem(STORAGE_KEY, JSON.stringify(fortuneData)); document.getElementById('editorModal').style.display = 'none'; alert('儲存成功！'); if (hasResult) closePaper(); }
+        function resetToDefault() { if(confirm('確定重置所有資料？')) { fortuneData = [...defaultData]; localStorage.removeItem(STORAGE_KEY); renderEditor(); } }
+
+        function exportData() {
+            syncData();
+            const code = btoa(encodeURIComponent(JSON.stringify(fortuneData)));
+            prompt("請複製下方代碼備份：", code);
+        }
+        function importData() {
+            const code = prompt("請貼入匯入代碼：");
+            if (code) {
+                try {
+                    const decoded = JSON.parse(decodeURIComponent(atob(code)));
+                    if (Array.isArray(decoded)) { fortuneData = decoded; renderEditor(); alert('匯入成功，請儲存！'); }
+                } catch (e) { alert('代碼無效！'); }
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
